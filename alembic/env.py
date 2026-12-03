@@ -18,6 +18,7 @@ from app.models import Base
 from app.models.session import SurveySession
 from app.models.response import SurveyResponse
 from app.models.optout import OptOut
+from app.models.email_subscriber import EmailSubscriber
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

@@ -613,9 +613,9 @@ class TestShowIf:
             phone_hash=test_phone_hash,
             survey_id="cba-snoq-25-26",
             survey_version="test",
-            current_step="q12_pass_program",  # last question before end_full (terminal)
+            current_step="q_email_updates",  # last question before end_short/end_full (terminal)
             consent_given=True,
-            context={"start_word": "survey"},
+            context={"start_word": "survey", "wants_optional": "yes"},
             retry_count=2  # one more invalid reply will exceed max_retry_attempts=3
         )
         db_session.add(session)
@@ -629,3 +629,4 @@ class TestShowIf:
 
         assert is_completed is True
         assert session.completed_at is not None
+        assert session.current_step == "end_full"

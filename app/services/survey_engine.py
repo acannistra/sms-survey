@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.models.session import SurveySession
 from app.models.response import SurveyResponse
+from app.models.email_subscriber import EmailSubscriber
 from app.schemas.survey import QuestionType, Survey, SurveyStep
 from app.services.survey_loader import get_survey_loader, SurveyNotFoundError
 from app.services.validation import InputValidator, ValidationResult
@@ -143,20 +144,46 @@ class SurveyEngine:
             # Validate input
             validation_result = InputValidator.validate(current_step, user_input)
 
-            # Create response record
-            self._record_response(
-                session=session,
-                step_id=current_step.id,
-                user_input=user_input,
-                validation_result=validation_result
-            )
+            # Create response record (redact content for unlinked steps so PII is never linked to sessions)
+            if current_step.unlink_response:
+                redacted_result = ValidationResult(
+                    is_valid=validation_result.is_valid,
+                    normalized_value=None,
+                    error_message=validation_result.error_message,
+                )
+                self._record_response(
+                    session=session,
+                    step_id=current_step.id,
+                    user_input="[REDACTED]",
+                    validation_result=redacted_result,
+                )
+            else:
+                self._record_response(
+                    session=session,
+                    step_id=current_step.id,
+                    user_input=user_input,
+                    validation_result=validation_result,
+                )
 
             # Handle validation failure
             if not validation_result.is_valid:
                 return self._handle_validation_failure(session, survey, validation_result)
 
-            # Valid input - update context
-            if current_step.store_as:
+            # Store unlinked email subscriber separately (no session/phone linkage)
+            if (
+                current_step.unlink_response
+                and current_step.type == QuestionType.EMAIL
+                and validation_result.normalized_value is not None
+            ):
+                EmailSubscriber.add_subscriber(
+                    db=self.db,
+                    email=validation_result.normalized_value,
+                    survey_id=session.survey_id,
+                )
+                logger.info(f"Recorded unlinked email subscription for survey {session.survey_id}")
+
+            # Valid input - update context (never for unlinked steps)
+            if current_step.store_as and not current_step.unlink_response:
                 session.update_context(current_step.store_as, validation_result.normalized_value)
                 logger.debug(f"Stored {current_step.store_as} = {validation_result.normalized_value}")
 

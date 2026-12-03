@@ -31,9 +31,17 @@ class ValidationResult:
 class InputValidator:
     """Service for validating user input against survey step rules."""
 
+    # Practical email regex: valid local part, @, domain with at least one dot and 2+ char TLD
+    EMAIL_PATTERN = re.compile(
+        r"^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@"
+        r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?"
+        r"(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$"
+    )
+    MAX_EMAIL_LENGTH = 254
+
     @staticmethod
     def validate(step: SurveyStep, user_input: str) -> ValidationResult:
-        """Validate user input against step validation rules.
+        r"""Validate user input against step validation rules.
 
         Handles validation for all question types:
         - text: min_length, max_length
@@ -72,6 +80,8 @@ class InputValidator:
             return InputValidator._validate_regex(step, normalized)
         elif step.type == QuestionType.CHOICE:
             return InputValidator._validate_choice(step, normalized)
+        elif step.type == QuestionType.EMAIL:
+            return InputValidator._validate_email(step, normalized)
         else:
             # Should never happen due to Pydantic validation
             logger.error(f"Unknown question type: {step.type}")
@@ -217,4 +227,58 @@ class InputValidator:
             is_valid=False,
             normalized_value=None,
             error_message=error
+        )
+
+    @staticmethod
+    def _validate_email(step: SurveyStep, normalized: str) -> ValidationResult:
+        """Validate email input, allowing optional skip keywords.
+
+        If the user's input matches one of validation.skip_values (case-insensitive),
+        validation succeeds with normalized_value=None (indicating skipped).
+        Otherwise, validates email syntax and returns the lowercased email address.
+
+        Args:
+            step: Survey step with email type and optional skip_values
+            normalized: Stripped user input
+
+        Returns:
+            ValidationResult
+        """
+        normalized_lower = normalized.lower()
+
+        # Check optional skip values first
+        if (
+            step.validation is not None
+            and step.validation.skip_values is not None
+            and normalized_lower in step.validation.skip_values
+        ):
+            return ValidationResult(
+                is_valid=True,
+                normalized_value=None,
+                error_message=None,
+            )
+
+        # Validate email format (including max length and no consecutive dots in local part)
+        if (
+            normalized
+            and len(normalized) <= InputValidator.MAX_EMAIL_LENGTH
+            and ".." not in normalized.split("@", 1)[0]
+            and InputValidator.EMAIL_PATTERN.match(normalized)
+        ):
+            # Ensure TLD is at least 2 characters
+            tld = normalized.rsplit(".", 1)[-1]
+            if len(tld) >= 2 and tld.isalpha():
+                return ValidationResult(
+                    is_valid=True,
+                    normalized_value=normalized_lower,
+                    error_message=None,
+                )
+
+        error = step.error_message or (
+            "Please enter a valid email address (e.g., name@example.com)."
+        )
+        return ValidationResult(
+            is_valid=False,
+            normalized_value=None,
+            error_message=error,
         )
