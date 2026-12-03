@@ -216,7 +216,7 @@ steps:
     next_conditional:
       - condition: "wants_optional == 'yes'"
         next: q6_pct_north
-    next: end_short
+    next: q_email_updates
 
   # End of short survey (terminal)
   - id: end_short
@@ -310,7 +310,7 @@ steps:
     next_conditional:
       - condition: "wants_parking_pass == 'yes'"
         next: q12_pass_program
-    next: end_full
+    next: q_email_updates
 
   # Q12: Parking pass format preference (only if wants_parking_pass == 'yes')
   - id: q12_pass_program
@@ -328,7 +328,25 @@ steps:
           value: "no_payment_no_visit"
     store_as: pass_program_preference
     error_message: "Please reply 1, 2, 3, or 4."
-    next: end_full
+    next: q_email_updates
+
+  # Optional: CBA email updates (stored separately, unlinked from survey responses)
+  - id: q_email_updates
+    text: "Optional: Would you like to receive CBA updates by email? If so, reply with your email address—it is stored separately and will NOT be linked to your survey responses. Otherwise, reply SKIP or NO to finish."
+    type: email
+    unlink_response: true
+    validation:
+      skip_values:
+        - "skip"
+        - "no"
+        - "n"
+        - "none"
+        - "pass"
+    error_message: "Please reply with a valid email address (e.g., name@example.com), or reply SKIP or NO to finish without sharing your email."
+    next_conditional:
+      - condition: "wants_optional == 'yes'"
+        next: end_full
+    next: end_short
 
   # End of full survey (terminal)
   - id: end_full

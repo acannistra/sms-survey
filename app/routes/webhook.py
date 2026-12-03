@@ -158,9 +158,10 @@ async def sms_webhook(
     phone_hash = PhoneHasher.hash_phone(webhook_request.From)
     truncated_hash = PhoneHasher.truncate_for_logging(phone_hash)
 
+    logged_body = "[REDACTED]" if "@" in webhook_request.Body else webhook_request.Body[:50]
     logger.info(
         f"Received SMS from {truncated_hash}: "
-        f"MessageSid={webhook_request.MessageSid}, Body={webhook_request.Body[:50]}"
+        f"MessageSid={webhook_request.MessageSid}, Body={logged_body}"
     )
 
     try:

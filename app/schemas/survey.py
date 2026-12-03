@@ -14,6 +14,7 @@ class QuestionType(str, Enum):
     TEXT = "text"
     REGEX = "regex"
     CHOICE = "choice"
+    EMAIL = "email"
     TERMINAL = "terminal"
 
 
@@ -41,6 +42,18 @@ class ValidationRules(BaseModel):
     max_length: Optional[int] = Field(None, ge=1, description="Maximum text length")
     pattern: Optional[str] = Field(None, description="Regex pattern for validation")
     choices: Optional[list[ChoiceOption]] = Field(None, description="Valid choices")
+    skip_values: Optional[list[str]] = Field(
+        None,
+        description="Case-insensitive values that skip an optional question (e.g., ['skip', 'no'])",
+    )
+
+    @field_validator('skip_values')
+    @classmethod
+    def skip_values_lowercase(cls, v):
+        """Ensure all skip values are lowercase for case-insensitive matching."""
+        if v is not None:
+            return [val.strip().lower() for val in v]
+        return v
 
     @field_validator('max_length')
     @classmethod
@@ -90,6 +103,10 @@ class SurveyStep(BaseModel):
     next_conditional: Optional[list[ConditionalNext]] = Field(None, description="Conditional branching")
     error_message: Optional[str] = Field(None, description="Custom validation error message")
     show_if: Optional[str] = Field(None, description="Python expression; step is skipped if false")
+    unlink_response: bool = Field(
+        default=False,
+        description="If true, response is stored separately and not linked to survey_responses or session context",
+    )
 
     @model_validator(mode='after')
     def validate_step_requirements(self):
@@ -115,6 +132,12 @@ class SurveyStep(BaseModel):
         if self.type == QuestionType.REGEX:
             if self.validation is None or self.validation.pattern is None:
                 raise ValueError(f"Regex step '{self.id}' must have validation.pattern")
+
+        # Unlinked steps must never store into session context
+        if self.unlink_response and self.store_as is not None:
+            raise ValueError(
+                f"Step '{self.id}' with unlink_response=True cannot set 'store_as'"
+            )
 
         return self
 
