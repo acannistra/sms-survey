@@ -23,9 +23,9 @@ from app.services.dashboard_service import (
     get_survey_list,
     get_survey_stats,
     get_survey_funnel,
-    get_export_data,
     generate_xlsx,
 )
+from app.services.responses_service import get_export_rows
 from app.services.survey_loader import SurveyLoader, SurveyNotFoundError
 
 
@@ -86,7 +86,8 @@ def _make_session(
         phone_hash=phone_hash,
         survey_id=survey_id,
         survey_version="abc123",
-        current_step="ask_name",
+        # A completed session ends on the terminal step "done".
+        current_step="done" if completed else "ask_name",
         consent_given=consent_given,
         started_at=datetime.now(timezone.utc),
         updated_at=datetime.now(timezone.utc),
@@ -181,7 +182,7 @@ def test_get_survey_stats_with_sessions(db_session, tmp_path):
         loader_mod._loader_instance = original_loader
 
 
-def test_get_export_data_phone_hash_truncated(db_session, tmp_path):
+def test_get_export_rows_phone_hash_truncated(db_session, tmp_path):
     """phone_hash_prefix must be exactly 12 characters — never the full hash."""
     import app.services.survey_loader as loader_mod
 
@@ -199,7 +200,7 @@ def test_get_export_data_phone_hash_truncated(db_session, tmp_path):
         db_session.add(s)
         db_session.commit()
 
-        rows = get_export_data(db_session, "priv_survey")
+        _, rows = get_export_rows(db_session, "priv_survey")
         assert len(rows) == 1
         assert rows[0].phone_hash_prefix == "c" * 12
         assert len(rows[0].phone_hash_prefix) == 12
@@ -211,20 +212,23 @@ def test_get_export_data_phone_hash_truncated(db_session, tmp_path):
 
 def test_generate_xlsx_returns_bytes():
     """generate_xlsx() should return bytes starting with PK (XLSX magic bytes)."""
-    from app.schemas.dashboard import ExportRow
+    from app.schemas.dashboard import ExportRow, ResponseColumn, SessionStatus
 
+    columns = [ResponseColumn(key="name", step_id="ask_name", step_type="text")]
     rows = [
         ExportRow(
             session_id=1,
             phone_hash_prefix="abcdef012345",
             survey_id="test",
+            status=SessionStatus.IN_PROGRESS,
+            start_word="go",
             started_at=datetime.now(timezone.utc),
             completed_at=None,
             consent_given=True,
-            context={"name": "Alice"},
+            answers={"name": "Alice"},
         )
     ]
-    result = generate_xlsx(rows)
+    result = generate_xlsx(columns, rows)
     assert isinstance(result, bytes)
     assert len(result) > 0
     # XLSX files are ZIP archives — they start with PK (0x50 0x4B)

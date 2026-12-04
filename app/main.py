@@ -11,6 +11,7 @@ from typing import AsyncGenerator
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import get_settings
 from app.logging_config import setup_logging, get_logger
@@ -94,13 +95,30 @@ app.include_router(health.router, tags=["Health"])
 app.include_router(webhook.router, tags=["Webhook"])
 app.include_router(dashboard.router)
 
+class SPAStaticFiles(StaticFiles):
+    """Static files with a fallback to index.html for client-side routes.
+
+    React Router handles paths such as /dashboard/surveys/x/responses/12 in
+    the browser. A direct request for such a path has no matching file, so
+    this class returns index.html. Paths with a file extension (for example
+    /dashboard/assets/missing.js) still return 404.
+    """
+
+    async def get_response(self, path: str, scope):
+        try:
+            return await super().get_response(path, scope)
+        except StarletteHTTPException as exc:
+            if exc.status_code != 404 or Path(path).suffix:
+                raise
+            return await super().get_response("index.html", scope)
+
+
 # Mount dashboard static files AFTER all router registrations.
-# StaticFiles(html=True) is required for React Router client-side navigation.
 _dashboard_dist = Path(__file__).parent.parent / "dashboard" / "dist"
 if _dashboard_dist.exists():
     app.mount(
         "/dashboard",
-        StaticFiles(directory=str(_dashboard_dist), html=True),
+        SPAStaticFiles(directory=str(_dashboard_dist), html=True),
         name="dashboard",
     )
 

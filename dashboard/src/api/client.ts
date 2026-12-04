@@ -1,4 +1,11 @@
-import type { SurveyListResponse, SurveyStatsResponse, SurveyFunnelResponse } from './types'
+import type {
+  ResponseDetail,
+  ResponseListResponse,
+  SessionStatus,
+  SurveyFunnelResponse,
+  SurveyListResponse,
+  SurveyStatsResponse,
+} from './types'
 
 const BASE = '/api/dashboard'
 
@@ -40,6 +47,32 @@ export function getSurveyFunnel(
   if (endDate) params.set('end_date', dateParam(endDate))
   const qs = params.toString() ? `?${params.toString()}` : ''
   return apiFetch<SurveyFunnelResponse>(`/surveys/${encodeURIComponent(surveyId)}/funnel${qs}`)
+}
+
+export function listResponses(
+  surveyId: string,
+  options: {
+    startDate?: Date | null
+    endDate?: Date | null
+    statuses?: SessionStatus[]
+    page?: number
+    pageSize?: number
+  },
+): Promise<ResponseListResponse> {
+  const params = new URLSearchParams()
+  if (options.startDate) params.set('start_date', dateParam(options.startDate))
+  if (options.endDate) params.set('end_date', dateParam(options.endDate))
+  for (const status of options.statuses ?? []) params.append('status', status)
+  if (options.page) params.set('page', String(options.page))
+  if (options.pageSize) params.set('page_size', String(options.pageSize))
+  const qs = params.toString() ? `?${params.toString()}` : ''
+  return apiFetch<ResponseListResponse>(
+    `/surveys/${encodeURIComponent(surveyId)}/responses${qs}`,
+  )
+}
+
+export function getSession(sessionId: number): Promise<ResponseDetail> {
+  return apiFetch<ResponseDetail>(`/sessions/${sessionId}`)
 }
 
 /** Returns a URL string for direct download — use window.location.href, NOT fetch(). */

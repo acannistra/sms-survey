@@ -8,7 +8,7 @@ from datetime import datetime, timezone, timedelta
 from io import BytesIO
 from typing import Optional
 
-from sqlalchemy import func, distinct, select
+from sqlalchemy import func, distinct
 from sqlalchemy.orm import Session
 
 from app.models.session import SurveySession
@@ -22,12 +22,24 @@ from app.schemas.dashboard import (
     StartWordItem,
     SurveyFunnelResponse,
     ExportRow,
+    ResponseColumn,
 )
 from app.schemas.survey import QuestionType
 from app.services.survey_loader import get_survey_loader, SurveyNotFoundError
 from app.logging_config import get_logger
 
 logger = get_logger(__name__)
+
+EXPORT_BASE_HEADERS = [
+    "session_id",
+    "phone_hash_prefix",
+    "survey_id",
+    "status",
+    "start_word",
+    "started_at",
+    "completed_at",
+    "consent_given",
+]
 
 
 def get_survey_list() -> SurveyListResponse:
@@ -82,7 +94,10 @@ def get_survey_stats(
     """
     # Validate survey exists — raises SurveyNotFoundError if not
     loader = get_survey_loader()
-    loader.load_survey(survey_id)
+    survey = loader.load_survey(survey_id)
+    terminal_step_ids = [
+        step.id for step in survey.steps if step.type == QuestionType.TERMINAL
+    ]
 
     # Base query filtered by survey_id and optional date range
     base_q = db.query(SurveySession).filter(SurveySession.survey_id == survey_id)
@@ -96,10 +111,12 @@ def get_survey_stats(
 
     consents_given = base_q.filter(SurveySession.consent_given.is_(True)).count()
 
-    # consent_given must be True — declining consent also sets completed_at
+    # completed_at alone is not enough: declining consent and restarting with
+    # a start word also set it. A completed session ends on a terminal step.
     sessions_completed = base_q.filter(
         SurveySession.consent_given.is_(True),
         SurveySession.completed_at.isnot(None),
+        SurveySession.current_step.in_(terminal_step_ids),
     ).count()
 
     unique_participants = (
@@ -167,13 +184,12 @@ def get_survey_funnel(
         session_q = session_q.filter(SurveySession.started_at <= end_date)
     session_ids = [row[0] for row in session_q.all()]
 
-    # Query 1: count valid responses per step_id, excluding __session_start__
+    # Query 1: count valid responses per step_id
     if session_ids:
         step_counts_rows = (
             db.query(SurveyResponse.step_id, func.count(SurveyResponse.id))
             .filter(
                 SurveyResponse.session_id.in_(session_ids),
-                SurveyResponse.step_id != "__session_start__",
                 SurveyResponse.is_valid.is_(True),
             )
             .group_by(SurveyResponse.step_id)
@@ -207,22 +223,17 @@ def get_survey_funnel(
 
     funnel = [StepFunnelItem(**d) for d in funnel_dicts]
 
-    # Query 2: start word breakdown
-    if session_ids:
-        start_word_rows = (
-            db.query(SurveyResponse.response_text, func.count(SurveyResponse.id))
-            .filter(
-                SurveyResponse.session_id.in_(session_ids),
-                SurveyResponse.step_id == "__session_start__",
-            )
-            .group_by(SurveyResponse.response_text)
-            .all()
-        )
-    else:
-        start_word_rows = []
+    # Query 2: start word breakdown. The webhook stores the start word in
+    # the session context when it creates the session.
+    word_counts: dict[str, int] = {}
+    for (context,) in session_q.with_entities(SurveySession.context).all():
+        word = (context or {}).get("start_word")
+        if word:
+            word_counts[word] = word_counts.get(word, 0) + 1
 
     start_words = [
-        StartWordItem(word=row[0], count=row[1]) for row in start_word_rows
+        StartWordItem(word=word, count=count)
+        for word, count in sorted(word_counts.items(), key=lambda kv: (-kv[1], kv[0]))
     ]
 
     return SurveyFunnelResponse(
@@ -232,55 +243,33 @@ def get_survey_funnel(
     )
 
 
-def get_export_data(
-    db: Session,
-    survey_id: str,
-    start_date: Optional[datetime] = None,
-    end_date: Optional[datetime] = None,
-) -> list[ExportRow]:
-    """Return session data rows for export.
-
-    IMPORTANT: Only the first 12 characters of phone_hash are exposed.
-    The full 64-character hash is NEVER returned.
-
-    Args:
-        db: Database session
-        survey_id: Survey identifier
-        start_date: Optional filter on started_at
-        end_date: Optional filter on started_at
-
-    Returns:
-        List of ExportRow objects suitable for CSV/JSON/XLSX export
-    """
-    q = db.query(SurveySession).filter(SurveySession.survey_id == survey_id)
-
-    if start_date is not None:
-        q = q.filter(SurveySession.started_at >= start_date)
-    if end_date is not None:
-        q = q.filter(SurveySession.started_at <= end_date)
-
-    sessions = q.all()
-
-    rows: list[ExportRow] = []
-    for s in sessions:
-        rows.append(
-            ExportRow(
-                session_id=s.id,
-                phone_hash_prefix=s.phone_hash[:12],  # NEVER expose full hash
-                survey_id=s.survey_id,
-                started_at=s.started_at,
-                completed_at=s.completed_at,
-                consent_given=s.consent_given,
-                context=s.context or {},
-            )
-        )
-    return rows
+def export_headers(columns: list[ResponseColumn]) -> list[str]:
+    """Return the export header row: fixed session fields, then one per answer."""
+    return EXPORT_BASE_HEADERS + [col.key for col in columns]
 
 
-def generate_xlsx(rows: list[ExportRow]) -> bytes:
+def export_record(row: ExportRow, columns: list[ResponseColumn]) -> dict:
+    """Return one export row as a flat dict with ISO-format timestamps."""
+    record = {
+        "session_id": row.session_id,
+        "phone_hash_prefix": row.phone_hash_prefix,  # NEVER the full hash
+        "survey_id": row.survey_id,
+        "status": row.status.value,
+        "start_word": row.start_word,
+        "started_at": row.started_at.isoformat() if row.started_at else None,
+        "completed_at": row.completed_at.isoformat() if row.completed_at else None,
+        "consent_given": row.consent_given,
+    }
+    for col in columns:
+        record[col.key] = row.answers.get(col.key)
+    return record
+
+
+def generate_xlsx(columns: list[ResponseColumn], rows: list[ExportRow]) -> bytes:
     """Generate an XLSX workbook from export rows.
 
     Args:
+        columns: Answer columns of the survey
         rows: List of ExportRow objects
 
     Returns:
@@ -292,29 +281,11 @@ def generate_xlsx(rows: list[ExportRow]) -> bytes:
     ws = wb.active
     ws.title = "Survey Export"
 
-    headers = [
-        "session_id",
-        "phone_hash_prefix",
-        "survey_id",
-        "started_at",
-        "completed_at",
-        "consent_given",
-        "context",
-    ]
+    headers = export_headers(columns)
     ws.append(headers)
-
     for row in rows:
-        ws.append(
-            [
-                row.session_id,
-                row.phone_hash_prefix,
-                row.survey_id,
-                row.started_at.isoformat() if row.started_at else "",
-                row.completed_at.isoformat() if row.completed_at else "",
-                row.consent_given,
-                str(row.context),
-            ]
-        )
+        record = export_record(row, columns)
+        ws.append([record[h] if record[h] is not None else "" for h in headers])
 
     buf = BytesIO()
     wb.save(buf)
