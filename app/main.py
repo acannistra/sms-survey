@@ -4,6 +4,7 @@ This module initializes the FastAPI application, sets up logging,
 registers routers, and handles global exception handling.
 """
 
+import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import AsyncGenerator
@@ -18,6 +19,7 @@ from app.logging_config import setup_logging, get_logger
 from app.middleware.cloudflare_access import CloudflareAccessMiddleware
 from app.routes import health, webhook
 from app.routes import dashboard
+from app.services import slack_notifier
 
 # Initialize logger (will be configured during startup)
 logger = get_logger(__name__)
@@ -32,6 +34,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     Startup:
     - Configure logging
     - Log application startup information
+    - Start the Slack sweep loop (if Slack is configured)
 
     Shutdown:
     - Log shutdown event
@@ -55,9 +58,15 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         f"Version: {settings.git_commit_sha}"
     )
 
+    sweep_task = None
+    if slack_notifier.is_enabled():
+        sweep_task = asyncio.create_task(slack_notifier.run_sweep_loop())
+
     yield
 
     # Shutdown
+    if sweep_task is not None:
+        sweep_task.cancel()
     logger.info("SMS Survey Engine shutting down")
 
 

@@ -177,6 +177,40 @@ If these secrets are not set, the app rejects all dashboard requests in staging 
 - `https://sms-survey-engine.fly.dev/api/dashboard/surveys` returns `403 Forbidden`.
 - `https://sms-survey-engine.fly.dev/health` returns `200 OK`.
 
+## Slack Notifications
+
+The app can post a short message to one Slack channel when a session is **completed** or **abandoned**. A message contains the survey name, the number of answered questions, the start word, and a link to the response in the dashboard. It does not contain answers.
+
+When a message is posted:
+
+- **Completed:** after the reply that reaches a terminal step.
+- **Abandoned (restart):** when the person texts a start word during an open session.
+- **Abandoned (timeout):** when a session has no reply for the survey's `timeout_hours`. A loop in the app checks for these sessions every `NOTIFY_SWEEP_INTERVAL_MINUTES` (default 15). The same loop retries posts that failed.
+
+Sessions that end before consent are not posted. Each status is posted once per session. Sessions that existed before this feature was deployed are not posted.
+
+### 1. Create the Slack App
+
+1. Go to https://api.slack.com/apps and select **Create New App > From scratch**.
+2. Enter a name (for example "Survey Responses") and select the workspace.
+3. Open **Incoming Webhooks** and turn on **Activate Incoming Webhooks**.
+4. Select **Add New Webhook**, select the channel, and select **Allow**.
+5. Copy the webhook URL. Keep it secret: anyone with the URL can post to the channel.
+
+### 2. Set the Configuration
+
+```bash
+flyctl secrets set \
+  SLACK_WEBHOOK_URL="https://hooks.slack.com/services/..." \
+  DASHBOARD_BASE_URL="https://survey.example.com/dashboard"
+```
+
+If `SLACK_WEBHOOK_URL` is not set, the app does not post and does not run the check loop.
+
+### 3. Keep One Machine Running
+
+The timeout check runs inside the app. `fly.toml` sets `min_machines_running = 1`, so one machine stays on when there is no traffic.
+
 ## Database Setup
 
 Database migrations run automatically during deployment via the `release_command` in `fly.toml`:

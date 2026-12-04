@@ -5,7 +5,7 @@ survey sessions, processes user input, and generates TwiML responses.
 """
 
 from typing import Annotated
-from fastapi import APIRouter, Depends, Form
+from fastapi import APIRouter, BackgroundTasks, Depends, Form
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
@@ -17,6 +17,7 @@ from app.services.phone_hasher import PhoneHasher
 from app.services.survey_loader import get_survey_loader, SurveyNotFoundError
 from app.services.survey_engine import SurveyEngine, SurveyEngineError
 from app.services.twilio_client import TwilioClient
+from app.services.slack_notifier import notify_session
 from app.config import get_settings
 from app.logging_config import get_logger
 
@@ -124,6 +125,7 @@ def handle_optout_optin(
 @router.post("/api/webhook/sms")
 async def sms_webhook(
     webhook_request: Annotated[TwilioWebhookRequest, Depends(parse_twilio_webhook)],
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db)
 ) -> Response:
     """Process incoming SMS message from Twilio.
@@ -139,6 +141,8 @@ async def sms_webhook(
     5. Create or retrieve session with pessimistic locking
     6. Process message through survey engine
     7. Return TwiML response
+    8. After the response: post Slack notifications for sessions that
+       completed or were abandoned (restarted with a start word)
 
     Args:
         webhook_request: Validated Twilio webhook request
@@ -214,6 +218,9 @@ async def sms_webhook(
             db.commit()
             db.refresh(new_session)
 
+            for abandoned in existing_sessions:
+                background_tasks.add_task(notify_session, abandoned.id)
+
             logger.info(f"Created new session {new_session.id} for {truncated_hash}")
 
             return _xml_response(TwilioClient.create_response(survey.consent.text))
@@ -238,6 +245,8 @@ async def sms_webhook(
                 f"Processed message for session {session.id}: "
                 f"completed={is_completed}, step={session.current_step}"
             )
+            if is_completed:
+                background_tasks.add_task(notify_session, session.id)
 
             return _xml_response(TwilioClient.create_response(response_text))
 

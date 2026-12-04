@@ -140,7 +140,12 @@ def _session_status(session: SurveySession, ctx: _StatusContext) -> SessionStatu
     return SessionStatus.IN_PROGRESS
 
 
-def _session_answers(
+def get_session_status(db: Session, survey: Optional[Survey], session: SurveySession) -> SessionStatus:
+    """Return the calculated status of one session."""
+    return _session_status(session, _build_status_context(db, survey, [session]))
+
+
+def session_answers(
     session: SurveySession, columns: list[ResponseColumn]
 ) -> dict[str, Optional[str]]:
     """Return the stored value of each answer column, as text."""
@@ -206,7 +211,7 @@ def list_responses(
 
     items = []
     for session, status in page_rows:
-        answers = _session_answers(session, columns)
+        answers = session_answers(session, columns)
         items.append(
             ResponseListItem(
                 session_id=session.id,
@@ -308,7 +313,7 @@ def get_response_detail(db: Session, session_id: int) -> ResponseDetail:
         last_activity_at=session.updated_at,
         completed_at=session.completed_at,
         consent_given=session.consent_given,
-        answers=_session_answers(session, columns),
+        answers=session_answers(session, columns),
         columns=columns,
         entries=entries,
         newer_session_id=newer[0] if newer else None,
@@ -345,7 +350,7 @@ def get_export_rows(
             started_at=s.started_at,
             completed_at=s.completed_at,
             consent_given=s.consent_given,
-            answers=_session_answers(s, columns),
+            answers=session_answers(s, columns),
         )
         for s in sessions
     ]
