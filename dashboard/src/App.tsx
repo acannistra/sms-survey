@@ -3,8 +3,8 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { DateRangeProvider } from '@/context/DateRangeContext'
 import { AppLayout } from '@/components/AppLayout'
 import { HomePage } from '@/pages/HomePage'
-import { OverviewPage } from '@/pages/OverviewPage'
-import { ResponsesPage } from '@/pages/ResponsesPage'
+import { SurveyPage } from '@/pages/SurveyPage'
+import { LegacyResponsesRedirect } from '@/pages/LegacyResponsesRedirect'
 import { ResponseDetailPage } from '@/pages/ResponseDetailPage'
 
 const queryClient = new QueryClient({
@@ -25,8 +25,9 @@ function App() {
           <Routes>
             <Route element={<AppLayout />}>
               <Route index element={<HomePage />} />
-              <Route path="surveys/:surveyId" element={<OverviewPage />} />
-              <Route path="surveys/:surveyId/responses" element={<ResponsesPage />} />
+              <Route path="surveys/:surveyId" element={<SurveyPage />} />
+              {/* Earlier URL of the responses list */}
+              <Route path="surveys/:surveyId/responses" element={<LegacyResponsesRedirect />} />
               <Route
                 path="surveys/:surveyId/responses/:sessionId"
                 element={<ResponseDetailPage />}

@@ -21,25 +21,6 @@ export interface SurveyStatsResponse {
   avg_completion_pct: number
 }
 
-export interface StepFunnelItem {
-  step_id: string
-  step_index: number
-  step_type: string
-  response_count: number
-  drop_off_count: number
-}
-
-export interface StartWordItem {
-  word: string
-  count: number
-}
-
-export interface SurveyFunnelResponse {
-  survey_id: string
-  funnel: StepFunnelItem[]
-  start_words: StartWordItem[]
-}
-
 export type SessionStatus = 'completed' | 'in_progress' | 'abandoned' | 'declined' | 'opted_out'
 
 export const SESSION_STATUSES: SessionStatus[] = [

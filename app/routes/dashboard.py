@@ -3,7 +3,6 @@
 Provides endpoints for:
 - Listing available surveys
 - Per-survey statistics
-- Step-level funnel analysis
 - Individual responses (list and detail)
 - Data export in CSV, JSON, and XLSX formats
 
@@ -28,12 +27,10 @@ from app.schemas.dashboard import (
     SessionStatus,
     SurveyListResponse,
     SurveyStatsResponse,
-    SurveyFunnelResponse,
 )
 from app.services.dashboard_service import (
     get_survey_list,
     get_survey_stats,
-    get_survey_funnel,
     export_headers,
     export_record,
     generate_xlsx,
@@ -82,33 +79,6 @@ def survey_stats(
     """
     try:
         return get_survey_stats(db, survey_id, start_date, end_date)
-    except SurveyNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
-
-
-@router.get("/surveys/{survey_id}/funnel", response_model=SurveyFunnelResponse)
-def survey_funnel(
-    survey_id: str,
-    start_date: Optional[datetime] = Query(None),
-    end_date: Optional[datetime] = Query(None),
-    db: Session = Depends(get_db),
-) -> SurveyFunnelResponse:
-    """Return step-level funnel analysis for a survey.
-
-    Args:
-        survey_id: Survey identifier
-        start_date: Optional ISO datetime filter
-        end_date: Optional ISO datetime filter
-        db: Database session (injected)
-
-    Returns:
-        SurveyFunnelResponse with per-step counts and drop-off
-
-    Raises:
-        HTTPException 404: If survey_id not found
-    """
-    try:
-        return get_survey_funnel(db, survey_id, start_date, end_date)
     except SurveyNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
 

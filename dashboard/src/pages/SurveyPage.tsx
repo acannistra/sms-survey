@@ -1,6 +1,9 @@
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { format } from 'date-fns'
 import { useResponses } from '@/hooks/useResponses'
+import { useSurveyStats } from '@/hooks/useSurveyStats'
+import { StatsGrid } from '@/components/StatsGrid'
+import { LastUpdated } from '@/components/LastUpdated'
 import { useDateRange } from '@/context/DateRangeContext'
 import { StatusBadge } from '@/components/StatusBadge'
 import { STATUS_LABELS } from '@/lib/status'
@@ -41,7 +44,7 @@ function FilterChip({
   )
 }
 
-export function ResponsesPage() {
+export function SurveyPage() {
   const { surveyId } = useParams()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -50,7 +53,7 @@ export function ResponsesPage() {
   const statuses = parseStatuses(searchParams.getAll('status'))
   const page = Math.max(1, Number(searchParams.get('page')) || 1)
 
-  const { data, isLoading, isFetching, error } = useResponses(
+  const { data, isLoading, isFetching, error, refetch, dataUpdatedAt } = useResponses(
     surveyId,
     queryStart,
     queryEnd,
@@ -58,6 +61,12 @@ export function ResponsesPage() {
     page,
     PAGE_SIZE,
   )
+  const stats = useSurveyStats(surveyId ?? null, queryStart, queryEnd)
+
+  function handleRefresh() {
+    void refetch()
+    void stats.refetch()
+  }
 
   function updateParams(nextStatuses: SessionStatus[], nextPage: number) {
     const params = new URLSearchParams()
@@ -74,7 +83,7 @@ export function ResponsesPage() {
   }
 
   function openSession(sessionId: number) {
-    navigate(`${sessionId}`, { state: { fromSearch: searchParams.toString() } })
+    navigate(`responses/${sessionId}`, { state: { fromSearch: searchParams.toString() } })
   }
 
   if (error) {
@@ -87,7 +96,21 @@ export function ResponsesPage() {
   const columns = data?.columns ?? []
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
+      <div className="flex justify-end">
+        <LastUpdated
+          updatedAt={dataUpdatedAt ? new Date(dataUpdatedAt) : null}
+          onRefresh={handleRefresh}
+          isRefreshing={isFetching || stats.isFetching}
+        />
+      </div>
+
+      {stats.isLoading ? (
+        <p className="text-sm text-slate-400">Loading statistics…</p>
+      ) : stats.data ? (
+        <StatsGrid stats={stats.data} />
+      ) : null}
+
       <div className="flex flex-wrap items-center gap-2">
         <FilterChip active={statuses.length === 0} onClick={() => updateParams([], 1)}>
           All{allCount !== undefined && ` (${allCount})`}
@@ -140,7 +163,7 @@ export function ResponsesPage() {
                   >
                     <td className="sticky left-0 whitespace-nowrap border-b border-slate-100 bg-white px-4 py-2.5 group-hover:bg-slate-50">
                       <Link
-                        to={`${item.session_id}`}
+                        to={`responses/${item.session_id}`}
                         state={{ fromSearch: searchParams.toString() }}
                         onClick={(e) => e.stopPropagation()}
                         className="font-medium text-slate-900 hover:underline"

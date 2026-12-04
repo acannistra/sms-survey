@@ -22,7 +22,6 @@ from app.models.optout import OptOut
 from app.services.dashboard_service import (
     get_survey_list,
     get_survey_stats,
-    get_survey_funnel,
     generate_xlsx,
 )
 from app.services.responses_service import get_export_rows

@@ -1,7 +1,7 @@
 """Pydantic schemas for dashboard API endpoints.
 
 This module defines request/response schemas for the dashboard API,
-which provides survey statistics, funnel analysis, and data export.
+which provides survey statistics, individual responses, and data export.
 """
 
 from datetime import datetime
@@ -32,25 +32,6 @@ class SurveyStatsResponse(BaseModel):
     active_last_48h: int
     opt_outs: int
     avg_completion_pct: float
-
-
-class StepFunnelItem(BaseModel):
-    step_id: str
-    step_index: int
-    step_type: str
-    response_count: int
-    drop_off_count: int
-
-
-class StartWordItem(BaseModel):
-    word: str
-    count: int
-
-
-class SurveyFunnelResponse(BaseModel):
-    survey_id: str
-    funnel: list[StepFunnelItem]
-    start_words: list[StartWordItem]
 
 
 class SessionStatus(str, Enum):

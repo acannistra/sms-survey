@@ -1,4 +1,4 @@
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
+import { Card } from '@/components/ui/card'
 import type { SurveyStatsResponse } from '@/api/types'
 
 interface StatCardProps {
@@ -8,13 +8,9 @@ interface StatCardProps {
 
 function StatCard({ title, value }: StatCardProps) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <p className="text-2xl font-bold text-slate-900">{value}</p>
-      </CardContent>
+    <Card className="px-4 py-3">
+      <p className="text-xs font-medium text-slate-500">{title}</p>
+      <p className="mt-1 text-xl font-semibold tabular-nums text-slate-900">{value}</p>
     </Card>
   )
 }
@@ -25,7 +21,7 @@ interface StatsGridProps {
 
 export function StatsGrid({ stats }: StatsGridProps) {
   return (
-    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
       <StatCard title="Sessions Started" value={stats.sessions_started} />
       <StatCard title="Consents Given" value={stats.consents_given} />
       <StatCard title="Completed" value={stats.sessions_completed} />

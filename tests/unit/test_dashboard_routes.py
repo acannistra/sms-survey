@@ -112,15 +112,6 @@ def test_stats_endpoint_known_survey(test_client):
     assert body["survey_id"] == "snoq_survey"
 
 
-def test_funnel_endpoint(test_client):
-    """GET /api/dashboard/surveys/{id}/funnel should return 200 with a funnel list."""
-    resp = test_client.get("/api/dashboard/surveys/snoq_survey/funnel")
-    assert resp.status_code == 200
-    body = resp.json()
-    assert "funnel" in body
-    assert isinstance(body["funnel"], list)
-
-
 def test_export_csv(test_client):
     """Export as CSV should return 200 and Content-Disposition with .csv."""
     resp = test_client.get("/api/dashboard/surveys/snoq_survey/export?format=csv")

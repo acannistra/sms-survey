@@ -18,7 +18,7 @@ from app.models.optout import OptOut
 from app.models.response import SurveyResponse
 from app.models.session import SurveySession
 from app.schemas.dashboard import SessionStatus
-from app.services.dashboard_service import get_survey_funnel, get_survey_stats
+from app.services.dashboard_service import get_survey_stats
 from app.services.responses_service import (
     SessionNotFoundError,
     answer_columns,
@@ -269,12 +269,6 @@ def test_export_rows_use_stored_values(db_session, seeded):
 def test_stats_completed_excludes_restarted(db_session, seeded):
     stats = get_survey_stats(db_session, SURVEY_ID)
     assert stats.sessions_completed == 1
-
-
-def test_funnel_start_words_from_context(db_session, seeded):
-    funnel = get_survey_funnel(db_session, SURVEY_ID)
-    counts = {w.word: w.count for w in funnel.start_words}
-    assert counts == {"go": 5, "start": 1}
 
 
 # --- Routes -----------------------------------------------------------------

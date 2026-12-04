@@ -2,7 +2,6 @@ import type {
   ResponseDetail,
   ResponseListResponse,
   SessionStatus,
-  SurveyFunnelResponse,
   SurveyListResponse,
   SurveyStatsResponse,
 } from './types'
@@ -35,18 +34,6 @@ export function getSurveyStats(
   if (endDate) params.set('end_date', dateParam(endDate))
   const qs = params.toString() ? `?${params.toString()}` : ''
   return apiFetch<SurveyStatsResponse>(`/surveys/${encodeURIComponent(surveyId)}/stats${qs}`)
-}
-
-export function getSurveyFunnel(
-  surveyId: string,
-  startDate?: Date | null,
-  endDate?: Date | null,
-): Promise<SurveyFunnelResponse> {
-  const params = new URLSearchParams()
-  if (startDate) params.set('start_date', dateParam(startDate))
-  if (endDate) params.set('end_date', dateParam(endDate))
-  const qs = params.toString() ? `?${params.toString()}` : ''
-  return apiFetch<SurveyFunnelResponse>(`/surveys/${encodeURIComponent(surveyId)}/funnel${qs}`)
 }
 
 export function listResponses(

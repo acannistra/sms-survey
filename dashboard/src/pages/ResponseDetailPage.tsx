@@ -68,7 +68,7 @@ export function ResponseDetailPage() {
   const { data, isLoading, error } = useSessionDetail(Number.isInteger(sessionId) ? sessionId : null)
 
   const fromSearch = (location.state as { fromSearch?: string } | null)?.fromSearch
-  const listPath = `/surveys/${encodeURIComponent(surveyId ?? '')}/responses${fromSearch ? `?${fromSearch}` : ''}`
+  const listPath = `/surveys/${encodeURIComponent(surveyId ?? '')}${fromSearch ? `?${fromSearch}` : ''}`
 
   if (!Number.isInteger(sessionId)) {
     return <p className="text-sm text-rose-700">This response link is not valid.</p>

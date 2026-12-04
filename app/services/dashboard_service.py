@@ -1,4 +1,4 @@
-"""Dashboard service providing survey statistics, funnel analysis, and export.
+"""Dashboard service providing survey statistics and export.
 
 This module implements the business logic for the dashboard API endpoints.
 All phone hash references are truncated to 12 characters (never the full hash).
@@ -12,15 +12,11 @@ from sqlalchemy import func, distinct
 from sqlalchemy.orm import Session
 
 from app.models.session import SurveySession
-from app.models.response import SurveyResponse
 from app.models.optout import OptOut
 from app.schemas.dashboard import (
     SurveyListItem,
     SurveyListResponse,
     SurveyStatsResponse,
-    StepFunnelItem,
-    StartWordItem,
-    SurveyFunnelResponse,
     ExportRow,
     ResponseColumn,
 )
@@ -147,99 +143,6 @@ def get_survey_stats(
         active_last_48h=active_last_48h,
         opt_outs=opt_outs,
         avg_completion_pct=avg_completion_pct,
-    )
-
-
-def get_survey_funnel(
-    db: Session,
-    survey_id: str,
-    start_date: Optional[datetime] = None,
-    end_date: Optional[datetime] = None,
-) -> SurveyFunnelResponse:
-    """Return step-by-step funnel analysis for a survey.
-
-    Args:
-        db: Database session
-        survey_id: Survey identifier
-        start_date: Optional filter on session started_at
-        end_date: Optional filter on session started_at
-
-    Returns:
-        SurveyFunnelResponse with funnel and start_word breakdown
-
-    Raises:
-        SurveyNotFoundError: If survey_id does not match any YAML file
-    """
-    # Validate and load survey for canonical step ordering
-    loader = get_survey_loader()
-    survey = loader.load_survey(survey_id)
-
-    # Build base session subquery for date filtering
-    session_q = db.query(SurveySession.id).filter(
-        SurveySession.survey_id == survey_id
-    )
-    if start_date is not None:
-        session_q = session_q.filter(SurveySession.started_at >= start_date)
-    if end_date is not None:
-        session_q = session_q.filter(SurveySession.started_at <= end_date)
-    session_ids = [row[0] for row in session_q.all()]
-
-    # Query 1: count valid responses per step_id
-    if session_ids:
-        step_counts_rows = (
-            db.query(SurveyResponse.step_id, func.count(SurveyResponse.id))
-            .filter(
-                SurveyResponse.session_id.in_(session_ids),
-                SurveyResponse.is_valid.is_(True),
-            )
-            .group_by(SurveyResponse.step_id)
-            .all()
-        )
-    else:
-        step_counts_rows = []
-
-    step_counts: dict[str, int] = {row[0]: row[1] for row in step_counts_rows}
-
-    # Build funnel in YAML step order
-    funnel_dicts: list[dict] = []
-    for idx, step in enumerate(survey.steps):
-        funnel_dicts.append(
-            {
-                "step_id": step.id,
-                "step_index": idx,
-                "step_type": step.type.value,
-                "response_count": step_counts.get(step.id, 0),
-                "drop_off_count": 0,  # computed below
-            }
-        )
-
-    # Compute drop_off_count Python-side
-    for i, item in enumerate(funnel_dicts):
-        if i < len(funnel_dicts) - 1:
-            next_count = funnel_dicts[i + 1]["response_count"]
-            item["drop_off_count"] = max(0, item["response_count"] - next_count)
-        else:
-            item["drop_off_count"] = 0
-
-    funnel = [StepFunnelItem(**d) for d in funnel_dicts]
-
-    # Query 2: start word breakdown. The webhook stores the start word in
-    # the session context when it creates the session.
-    word_counts: dict[str, int] = {}
-    for (context,) in session_q.with_entities(SurveySession.context).all():
-        word = (context or {}).get("start_word")
-        if word:
-            word_counts[word] = word_counts.get(word, 0) + 1
-
-    start_words = [
-        StartWordItem(word=word, count=count)
-        for word, count in sorted(word_counts.items(), key=lambda kv: (-kv[1], kv[0]))
-    ]
-
-    return SurveyFunnelResponse(
-        survey_id=survey_id,
-        funnel=funnel,
-        start_words=start_words,
     )
 
 
