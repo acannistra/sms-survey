@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
 from app.logging_config import setup_logging, get_logger
+from app.middleware.cloudflare_access import CloudflareAccessMiddleware
 from app.routes import health, webhook
 from app.routes import dashboard
 
@@ -66,6 +67,9 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan
 )
+
+# Require a valid Cloudflare Access JWT on /dashboard and /api/dashboard.
+app.add_middleware(CloudflareAccessMiddleware)
 
 
 # Root endpoint

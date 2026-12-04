@@ -6,7 +6,8 @@ Provides endpoints for:
 - Step-level funnel analysis
 - Data export in CSV, JSON, and XLSX formats
 
-No authentication is added here — Cloudflare One handles auth at the edge.
+Access control: Cloudflare Access at the edge, plus JWT verification in
+app/middleware/cloudflare_access.py.
 """
 
 import csv
