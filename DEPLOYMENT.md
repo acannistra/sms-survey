@@ -136,6 +136,47 @@ Check logs for webhook activity:
 flyctl logs --app sms-survey-engine
 ```
 
+## Protect the Dashboard with Cloudflare Access
+
+The dashboard (`/dashboard`) and its API (`/api/dashboard`) show survey responses. Cloudflare Access controls who can open them. The app also checks the Access JWT on each dashboard request, because the `fly.dev` hostname does not go through Cloudflare.
+
+### 1. Add a Hostname on Cloudflare
+
+Use a hostname in a zone that your Cloudflare account controls (this example uses `survey.example.com`).
+
+1. Get the app IP addresses: `flyctl ips list`
+2. In Cloudflare DNS, add **proxied** A and AAAA records for `survey` with these addresses.
+3. Request a certificate: `flyctl certs add survey.example.com`
+4. Add the `_acme-challenge` CNAME record that Fly shows. Set this record to **DNS only**.
+5. Set **SSL/TLS** mode for the zone to **Full (strict)**.
+
+### 2. Create the Access Application
+
+In Cloudflare Zero Trust, go to **Access > Applications > Add an application > Self-hosted**:
+
+- Add two public hostnames: `survey.example.com/dashboard` and `survey.example.com/api/dashboard`.
+- Add an **Allow** policy with an **Emails ending in** rule for the allowed email domain.
+- Do not add `/webhook` or `/health`. Twilio and Fly health checks must reach them without a login.
+
+### 3. Set the Secrets
+
+```bash
+flyctl secrets set \
+  CF_ACCESS_TEAM_DOMAIN="myteam.cloudflareaccess.com" \
+  CF_ACCESS_AUD="<application AUD tag>"
+```
+
+- The team domain is in **Settings > Team name and domain** (or **Settings > Custom Pages**). It is also the hostname of the Cloudflare login page.
+- The AUD tag is in the application's **Overview** tab.
+
+If these secrets are not set, the app rejects all dashboard requests in staging and production. In development, the dashboard is open.
+
+### 4. Verify
+
+- `https://survey.example.com/dashboard/` shows the Cloudflare login page, and then the dashboard.
+- `https://sms-survey-engine.fly.dev/api/dashboard/surveys` returns `403 Forbidden`.
+- `https://sms-survey-engine.fly.dev/health` returns `200 OK`.
+
 ## Database Setup
 
 Database migrations run automatically during deployment via the `release_command` in `fly.toml`:
@@ -414,6 +455,7 @@ Before going live with real users:
 - [ ] DATABASE_URL points to production Postgres cluster
 - [ ] PHONE_HASH_SALT is backed up securely (cannot recover if lost)
 - [ ] Twilio webhook URL configured and tested
+- [ ] Cloudflare Access protects the dashboard, and `fly.dev` dashboard URLs return 403
 - [ ] Health endpoint returns 200 OK
 - [ ] Send test SMS and receive consent prompt
 - [ ] Complete a full survey flow end-to-end

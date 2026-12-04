@@ -87,6 +87,19 @@ class Settings(BaseSettings):
         description="Comma-separated list of allowed CORS origins"
     )
 
+    # Cloudflare Access Configuration (dashboard protection)
+    cf_access_team_domain: str = Field(
+        default="",
+        description=(
+            "Cloudflare Zero Trust team domain, for example "
+            "'myteam.cloudflareaccess.com'"
+        ),
+    )
+    cf_access_aud: str = Field(
+        default="",
+        description="Application Audience (AUD) tag of the Cloudflare Access application",
+    )
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
@@ -120,6 +133,21 @@ class Settings(BaseSettings):
         if not v.startswith("+"):
             raise ValueError("Phone number must be in E.164 format (e.g., +15551234567)")
         return v
+
+    @field_validator("cf_access_team_domain")
+    @classmethod
+    def normalize_team_domain(cls, v: str) -> str:
+        """Remove the scheme and trailing slash from the team domain."""
+        v = v.strip()
+        for prefix in ("https://", "http://"):
+            if v.startswith(prefix):
+                v = v[len(prefix):]
+        return v.rstrip("/")
+
+    @property
+    def cf_access_configured(self) -> bool:
+        """Return True when the Cloudflare Access team domain and AUD are both set."""
+        return bool(self.cf_access_team_domain and self.cf_access_aud)
 
     def get_allowed_origins_list(self) -> List[str]:
         """Parse allowed_origins string into a list."""
