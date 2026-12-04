@@ -133,6 +133,13 @@ class SurveySession(Base):
         comment="JSON storage for survey variables (name, zip, etc.)"
     )
 
+    # Slack notification tracking
+    slack_notified_status: Mapped[Optional[str]] = mapped_column(
+        String(20),
+        nullable=True,
+        comment="Last session status posted to Slack, or 'skipped'",
+    )
+
     # Relationship to SurveyResponse
     responses: Mapped[list["SurveyResponse"]] = relationship(
         "SurveyResponse",

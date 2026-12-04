@@ -100,6 +100,24 @@ class Settings(BaseSettings):
         description="Application Audience (AUD) tag of the Cloudflare Access application",
     )
 
+    # Slack Notifications
+    slack_webhook_url: str = Field(
+        default="",
+        description="Slack incoming webhook URL; empty turns notifications off",
+    )
+    dashboard_base_url: str = Field(
+        default="",
+        description=(
+            "Public dashboard URL used in Slack links, for example "
+            "'https://survey.example.com/dashboard'"
+        ),
+    )
+    notify_sweep_interval_minutes: int = Field(
+        default=15,
+        ge=1,
+        description="Minutes between checks for timed-out (abandoned) sessions",
+    )
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
